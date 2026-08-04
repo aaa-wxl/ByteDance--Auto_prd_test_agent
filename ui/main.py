@@ -3,7 +3,6 @@ import pandas as pd
 import json
 import sys
 import os
-from PIL import Image
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
@@ -11,7 +10,8 @@ from config.settings import setup_proxy
 from config.prompts import PromptManager
 from ui.sidebar import render_sidebar
 from ui.components import display_results
-from core.llm_client import get_gemini_chat_response, generate_summary, extract_json_from_text
+from core.llm_client import get_chat_response, generate_summary, extract_json_from_text
+from core.providers import create_provider
 from core.rag_engine import RAGEngine
 from core.evaluator import Evaluator # 新增引用
 
@@ -50,7 +50,7 @@ def main():
     
     # Session 初始化
     if 'messages' not in st.session_state: st.session_state['messages'] = [] 
-    if 'gemini_history' not in st.session_state: st.session_state['gemini_history'] = [] 
+    if 'llm_history' not in st.session_state: st.session_state['llm_history'] = []
     if 'res_data' not in st.session_state: st.session_state['res_data'] = None 
     if 'prd_context' not in st.session_state: st.session_state['prd_context'] = "" 
     if 'rag_context' not in st.session_state: st.session_state['rag_context'] = "" 
@@ -59,14 +59,16 @@ def main():
     # 新增：评估报告状态
     if 'eval_report' not in st.session_state: st.session_state['eval_report'] = None
 
-    api_key, selected_model = render_sidebar()
+    config = render_sidebar()
+    provider = None
     rag_engine = None
     evaluator = None # 初始化评估器
 
-    if api_key:
+    if config.get("ark_api_key"):
         try:
-            rag_engine = RAGEngine(api_key)
-            evaluator = Evaluator(api_key) # 实例化评估器
+            provider = create_provider(config)
+            rag_engine = RAGEngine(provider)
+            evaluator = Evaluator(provider) # 实例化评估器
         except Exception as e:
             st.sidebar.error(f"引擎初始化失败: {e}")
 
@@ -90,7 +92,7 @@ def main():
                 use_kb = c1.checkbox("📚 参考技术规范", value=True)
                 use_hist = c2.checkbox("🕰️ 参考历史案例", value=True)
 
-                if uploaded_files and rag_engine and api_key:
+                if uploaded_files and rag_engine and provider:
                     current_file_names = [f.name for f in uploaded_files]
                     if current_file_names != st.session_state['processed_files']:
                         with st.spinner("正在预处理文档并检索知识库..."):
@@ -99,12 +101,13 @@ def main():
                             for file in uploaded_files:
                                 file.seek(0)
                                 if "image" in file.type:
-                                    img = Image.open(file)
-                                    prompt_content.extend([f"图片 {file.name}:", img])
-                                    preview_txt += f"[图片 {file.name}] "
+                                    parsed_text = rag_engine.parse_file_content(file, file.type)
+                                    prompt_content.append(f"图片 {file.name} 解析结果:\n{parsed_text}")
+                                    preview_txt += parsed_text[:500]
                                 elif "pdf" in file.type:
-                                    prompt_content.extend([f"文档 {file.name}:", {"mime_type": "application/pdf", "data": file.read()}])
-                                    preview_txt += f"[PDF {file.name}] "
+                                    parsed_text = rag_engine.parse_file_content(file, file.type)
+                                    prompt_content.append(f"文档 {file.name}:\n{parsed_text}")
+                                    preview_txt += parsed_text[:500]
                                 else:
                                     txt = file.read().decode("utf-8")
                                     prompt_content.append(f"文档 {file.name}:\n{txt}")
@@ -119,13 +122,10 @@ def main():
                                     # 构造过滤指令
                                     filter_prompt = PromptManager.get_rag_filter_prompt(preview_txt, raw_rag_info)
                                     
-                                    # 调用 LLM (建议用 Flash 模型，速度快)
-                                    # 注意：这里直接复用 get_gemini_chat_response 或者直接调用 SDK 均可
-                                    # 为了方便，假设我们复用现有的 chat 接口，但不带历史记录
-                                    filtered_text, _ = get_gemini_chat_response(
-                                        api_key, 
-                                        selected_model, # 或者强制指定 "models/gemini-1.5-flash" 以提速
-                                        [], # 无历史
+                                    # 调用 LLM 进行一次无历史的知识过滤
+                                    filtered_text, _ = get_chat_response(
+                                        provider,
+                                        [],
                                         filter_prompt
                                     )
                                     
@@ -153,24 +153,24 @@ def main():
             # 2. 按钮逻辑
             btn_label = "🚀 开始生成" if not st.session_state['messages'] else "📤 发送补充文件并分析"
             if st.button(btn_label, type="primary", use_container_width=True):
-                if not api_key: st.error("请配置 API Key"); st.stop()
+                if not provider: st.error("请配置火山方舟 API Key、Base URL 和模型/Endpoint"); st.stop()
                 
                 if 'current_prompt_content' in st.session_state:
-                    with st.spinner(f"正在使用 {selected_model} 分析..."):
+                    with st.spinner(f"正在使用 {config.get('doubao_chat_model', '豆包模型')} 分析..."):
                         initial_prompt = PromptManager.get_initial_prompt(
                             st.session_state['prd_context'], 
                             st.session_state['rag_context']
                         )
                         full_payload = initial_prompt + st.session_state.get('current_prompt_content', [])
                         
-                        resp_text, updated_history = get_gemini_chat_response(
-                            api_key, selected_model, 
-                            st.session_state['gemini_history'], 
+                        resp_text, updated_history = get_chat_response(
+                            provider,
+                            st.session_state['llm_history'],
                             full_payload, 
                             system_instruction=PromptManager.CORE_SYSTEM_PROMPT
                         )
                         
-                        st.session_state['gemini_history'] = updated_history
+                        st.session_state['llm_history'] = updated_history
                         st.session_state['messages'].append({"role": "assistant", "content": resp_text})
                         
                         json_data = extract_json_from_text(resp_text)
@@ -220,7 +220,7 @@ def main():
 
             # 4. 底部对话输入
             if prompt := st.chat_input("输入指令 (如: '增加几个异常场景')"):
-                if not api_key: st.stop()
+                if not provider: st.stop()
                 st.session_state['messages'].append({"role": "user", "content": prompt})
                 with chat_container:
                     with st.chat_message("user"):
@@ -233,9 +233,9 @@ def main():
                                 prompt, st.session_state['rag_context']
                             )
                             
-                            resp_text, updated_history = get_gemini_chat_response(
-                                api_key, selected_model, 
-                                st.session_state['gemini_history'], 
+                            resp_text, updated_history = get_chat_response(
+                                provider,
+                                st.session_state['llm_history'],
                                 refine_prompt_str,
                                 system_instruction=PromptManager.CORE_SYSTEM_PROMPT
                             )
@@ -246,7 +246,7 @@ def main():
                                 with st.expander("查看数据详情"):
                                     st.caption("数据已更新")
                             
-                            st.session_state['gemini_history'] = updated_history
+                            st.session_state['llm_history'] = updated_history
                             st.session_state['messages'].append({"role": "assistant", "content": resp_text})
                             
                             if new_json:
@@ -289,7 +289,6 @@ def main():
                         if evaluator:
                             with st.spinner("QA 专家正在审查用例... (检查覆盖率、逻辑一致性、去重)"):
                                 report = evaluator.evaluate_cases(
-                                    selected_model,
                                     st.session_state.get('prd_context', '无详细PRD'),
                                     st.session_state['res_data'],
                                     rag_context=st.session_state.get('rag_context', ''),
@@ -349,7 +348,7 @@ def main():
                         try:
                             final_data = json.loads(edited_json_str) if 'edited_json_str' in locals() else st.session_state['res_data']
                             with st.spinner("归档中..."):
-                                summary = generate_summary(api_key, str(final_data), model_name=selected_model)
+                                summary = generate_summary(provider, str(final_data))
                                 rag_engine.add_history_case(st.session_state.get('prd_context', '对话生成的用例'), final_data, summary=summary)
                                 st.success(f"已归档: {summary}")
                                 st.balloons()
@@ -372,11 +371,11 @@ def main():
                         if "text" in kb_file.type:
                             parsed_text = kb_file.getvalue().decode("utf-8")
                         else:
-                            parsed_text = rag_engine.parse_file_content(kb_file, kb_file.type, model_name=selected_model)
+                            parsed_text = rag_engine.parse_file_content(kb_file, kb_file.type)
                         
-                        summary = generate_summary(api_key, parsed_text[:5000], model_name=selected_model)
+                        summary = generate_summary(provider, parsed_text[:5000])
                         kb_file.seek(0)
-                        rag_engine.add_knowledge(kb_file, summary=summary, content_text=parsed_text, model_name=selected_model)
+                        rag_engine.add_knowledge(kb_file, summary=summary, content_text=parsed_text)
                         st.success(f"✅ 已存入！摘要：{summary}")
                         st.rerun()
 

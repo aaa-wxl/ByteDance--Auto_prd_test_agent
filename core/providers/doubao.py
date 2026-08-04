@@ -28,6 +28,11 @@ class DoubaoProvider:
         self.embedding_model = embedding_model
         self.client = client or OpenAI(api_key=api_key, base_url=base_url)
 
+    def _normalize_text_content(self, content):
+        if isinstance(content, list):
+            return "\n\n".join(str(item) for item in content if item is not None)
+        return str(content)
+
     def chat(self, history, user_input, system_instruction=None):
         messages = []
         if system_instruction:
@@ -37,9 +42,10 @@ class DoubaoProvider:
             role = item.get("role")
             content = item.get("content")
             if role in {"user", "assistant"} and content:
-                messages.append({"role": role, "content": content})
+                messages.append({"role": role, "content": self._normalize_text_content(content)})
 
-        messages.append({"role": "user", "content": user_input})
+        normalized_user_input = self._normalize_text_content(user_input)
+        messages.append({"role": "user", "content": normalized_user_input})
 
         response = self.client.chat.completions.create(
             model=self.chat_model,
@@ -48,7 +54,7 @@ class DoubaoProvider:
         )
         text = response.choices[0].message.content or ""
         new_history = list(history or [])
-        new_history.append({"role": "user", "content": user_input})
+        new_history.append({"role": "user", "content": normalized_user_input})
         new_history.append({"role": "assistant", "content": text})
         return text, new_history
 

@@ -87,3 +87,16 @@ def test_embed_returns_provider_vectors():
     call = fake_client.embeddings.calls[0]
     assert call["model"] == "embedding"
     assert call["input"] == ["hello"]
+
+
+def test_chat_normalizes_list_prompt_to_text():
+    provider, fake_client = make_provider()
+
+    provider.chat(
+        history=[],
+        user_input=["第一段", "第二段"],
+        system_instruction=None,
+    )
+
+    call = fake_client.chat.completions.calls[0]
+    assert call["messages"][0] == {"role": "user", "content": "第一段\n\n第二段"}
