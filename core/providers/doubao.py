@@ -1,0 +1,90 @@
+import base64
+from io import BytesIO
+
+from openai import OpenAI
+
+
+class DoubaoProvider:
+    def __init__(
+        self,
+        api_key,
+        base_url,
+        chat_model,
+        vision_model,
+        embedding_model,
+        client=None,
+    ):
+        if not api_key:
+            raise ValueError("DoubaoProvider 需要 ark_api_key")
+        if not base_url:
+            raise ValueError("DoubaoProvider 需要 ark_base_url")
+        if not chat_model:
+            raise ValueError("DoubaoProvider 需要 doubao_chat_model")
+        if not embedding_model:
+            raise ValueError("DoubaoProvider 需要 doubao_embedding_model")
+
+        self.chat_model = chat_model
+        self.vision_model = vision_model or chat_model
+        self.embedding_model = embedding_model
+        self.client = client or OpenAI(api_key=api_key, base_url=base_url)
+
+    def chat(self, history, user_input, system_instruction=None):
+        messages = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+
+        for item in history or []:
+            role = item.get("role")
+            content = item.get("content")
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+
+        messages.append({"role": "user", "content": user_input})
+
+        response = self.client.chat.completions.create(
+            model=self.chat_model,
+            messages=messages,
+            temperature=0.2,
+        )
+        text = response.choices[0].message.content or ""
+        new_history = list(history or [])
+        new_history.append({"role": "user", "content": user_input})
+        new_history.append({"role": "assistant", "content": text})
+        return text, new_history
+
+    def summarize(self, content, prompt):
+        text, _ = self.chat([], f"{prompt}\n\n{str(content)[:8000]}")
+        return text.strip()
+
+    def parse_image(self, image, prompt):
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        encoded = base64.b64encode(buffer.getvalue()).decode("utf-8")
+        data_url = f"data:image/png;base64,{encoded}"
+
+        response = self.client.chat.completions.create(
+            model=self.vision_model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": data_url},
+                        },
+                    ],
+                }
+            ],
+            temperature=0.1,
+        )
+        return response.choices[0].message.content or ""
+
+    def embed(self, texts):
+        if isinstance(texts, str):
+            texts = [texts]
+        response = self.client.embeddings.create(
+            model=self.embedding_model,
+            input=texts,
+        )
+        return [item.embedding for item in response.data]
