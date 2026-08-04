@@ -44,10 +44,10 @@ http://127.0.0.1:8501
    {
      "provider": "doubao",
      "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
-     "ark_base_url": "YOUR_ARK_BASE_URL_HERE",
-     "doubao_chat_model": "YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE",
-     "doubao_vision_model": "YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE",
-     "doubao_embedding_model": "YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
+     "ark_base_url": "https://ark.cn-beijing.volces.com/api/v3",
+     "doubao_chat_model": "doubao-seed-2-1-pro-260628",
+     "doubao_vision_model": "doubao-seed-2-1-pro-260628",
+     "doubao_embedding_model": "doubao-embedding-vision-251215"
    }
    ```
 
@@ -55,13 +55,17 @@ http://127.0.0.1:8501
 
    ```powershell
    $env:ARK_API_KEY="YOUR_VOLCENGINE_ARK_API_KEY_HERE"
-   $env:ARK_BASE_URL="YOUR_ARK_BASE_URL_HERE"
-   $env:DOUBAO_CHAT_MODEL="YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE"
-   $env:DOUBAO_VISION_MODEL="YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE"
-   $env:DOUBAO_EMBEDDING_MODEL="YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
+   $env:ARK_BASE_URL="https://ark.cn-beijing.volces.com/api/v3"
+   $env:DOUBAO_CHAT_MODEL="doubao-seed-2-1-pro-260628"
+   $env:DOUBAO_VISION_MODEL="doubao-seed-2-1-pro-260628"
+   $env:DOUBAO_EMBEDDING_MODEL="doubao-embedding-vision-251215"
    ```
 
 注意：`data/user_config.json` 已在 `.gitignore` 中忽略，不应提交。
+
+Embedding 模型迁移说明：`doubao-embedding-large-text-240915` 和 `doubao-embedding-large-text-250515`
+属于旧版本，推荐迁移到 `doubao-embedding-vision-251215`。迁移后需要重建本地知识库向量数据，
+避免新旧 embedding 混用导致检索结果异常；本项目的向量数据默认保存在 `data/vector_db_doubao_vision`。
 
 ### 2. 网络访问
 
@@ -82,6 +86,7 @@ streamlit run ui/main.py
 
 ```text
 chromadb==1.3.5
+httpx==0.27.0
 openai==2.11.0
 pandas==2.3.3
 pillow==12.0.0

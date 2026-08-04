@@ -12,7 +12,7 @@ from core.pdf_parser import extract_pdf_text
 
 # 路径配置
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(BASE_DIR, 'data', 'vector_db_doubao')
+DB_PATH = os.path.join(BASE_DIR, 'data', 'vector_db_doubao_vision')
 DOC_PATH = os.path.join(BASE_DIR, 'data', 'raw_files') 
 
 if not os.path.exists(DOC_PATH):

@@ -1,8 +1,8 @@
 {
   "provider": "doubao",
   "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
-  "ark_base_url": "YOUR_ARK_BASE_URL_HERE",
-  "doubao_chat_model": "YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE",
-  "doubao_vision_model": "YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE",
-  "doubao_embedding_model": "YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
+  "ark_base_url": "https://ark.cn-beijing.volces.com/api/v3",
+  "doubao_chat_model": "doubao-seed-2-1-pro-260628",
+  "doubao_vision_model": "doubao-seed-2-1-pro-260628",
+  "doubao_embedding_model": "doubao-embedding-vision-251215"
 }

@@ -151,12 +151,18 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
     {
       "provider": "doubao",
       "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
-      "ark_base_url": "YOUR_ARK_BASE_URL_HERE",
-      "doubao_chat_model": "YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE",
-      "doubao_vision_model": "YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE",
-      "doubao_embedding_model": "YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
+      "ark_base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "doubao_chat_model": "doubao-seed-2-1-pro-260628",
+      "doubao_vision_model": "doubao-seed-2-1-pro-260628",
+      "doubao_embedding_model": "doubao-embedding-vision-251215"
     }
     ```
+
+    如果从旧版 `doubao-embedding-large-text-240915` 或
+    `doubao-embedding-large-text-250515` 迁移到
+    `doubao-embedding-vision-251215`，需要重建本地知识库向量数据，
+    避免新旧 embedding 混用导致检索结果异常。默认向量数据目录为
+    `data/vector_db_doubao_vision`。
 
 #### 3. Docker 环境变量（可选）
 如果不想写入 `data/user_config.json`，也可以通过环境变量注入配置：
@@ -207,10 +213,10 @@ pip install -r requirements.txt
 ```bash
 # Windows PowerShell
 $env:ARK_API_KEY="YOUR_VOLCENGINE_ARK_API_KEY_HERE"
-$env:ARK_BASE_URL="YOUR_ARK_BASE_URL_HERE"
-$env:DOUBAO_CHAT_MODEL="YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE"
-$env:DOUBAO_VISION_MODEL="YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE"
-$env:DOUBAO_EMBEDDING_MODEL="YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
+$env:ARK_BASE_URL="https://ark.cn-beijing.volces.com/api/v3"
+$env:DOUBAO_CHAT_MODEL="doubao-seed-2-1-pro-260628"
+$env:DOUBAO_VISION_MODEL="doubao-seed-2-1-pro-260628"
+$env:DOUBAO_EMBEDDING_MODEL="doubao-embedding-vision-251215"
 ```
 
 #### 4. 启动应用

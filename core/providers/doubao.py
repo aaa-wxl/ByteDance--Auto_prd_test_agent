@@ -1,6 +1,7 @@
 import base64
 from io import BytesIO
 
+import httpx
 from openai import OpenAI
 
 
@@ -13,6 +14,7 @@ class DoubaoProvider:
         vision_model,
         embedding_model,
         client=None,
+        http_client=None,
     ):
         if not api_key:
             raise ValueError("DoubaoProvider 需要 ark_api_key")
@@ -26,7 +28,10 @@ class DoubaoProvider:
         self.chat_model = chat_model
         self.vision_model = vision_model or chat_model
         self.embedding_model = embedding_model
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
         self.client = client or OpenAI(api_key=api_key, base_url=base_url)
+        self.http_client = http_client or httpx.Client(timeout=60)
 
     def _normalize_text_content(self, content):
         if isinstance(content, list):
@@ -89,8 +94,35 @@ class DoubaoProvider:
     def embed(self, texts):
         if isinstance(texts, str):
             texts = [texts]
+
+        if "embedding-vision" in self.embedding_model:
+            return self._embed_multimodal_texts(texts)
+
         response = self.client.embeddings.create(
             model=self.embedding_model,
             input=texts,
         )
         return [item.embedding for item in response.data]
+
+    def _embed_multimodal_texts(self, texts):
+        embeddings = []
+        for text in texts:
+            response = self.http_client.post(
+                f"{self.base_url}/embeddings/multimodal",
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.embedding_model,
+                    "encoding_format": "float",
+                    "input": [{"type": "text", "text": str(text)}],
+                },
+            )
+            response.raise_for_status()
+            data = response.json().get("data", {})
+            embedding = data.get("embedding") if isinstance(data, dict) else None
+            if not embedding:
+                raise ValueError("Doubao multimodal embedding response missing data.embedding")
+            embeddings.append(embedding)
+        return embeddings

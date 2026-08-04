@@ -11,10 +11,10 @@ services:
       - ./data:/app/data
     environment:
       - ARK_API_KEY=${ARK_API_KEY:-}
-      - ARK_BASE_URL=${ARK_BASE_URL:-}
-      - DOUBAO_CHAT_MODEL=${DOUBAO_CHAT_MODEL:-}
-      - DOUBAO_VISION_MODEL=${DOUBAO_VISION_MODEL:-}
-      - DOUBAO_EMBEDDING_MODEL=${DOUBAO_EMBEDDING_MODEL:-}
+      - ARK_BASE_URL=${ARK_BASE_URL:-https://ark.cn-beijing.volces.com/api/v3}
+      - DOUBAO_CHAT_MODEL=${DOUBAO_CHAT_MODEL:-doubao-seed-2-1-pro-260628}
+      - DOUBAO_VISION_MODEL=${DOUBAO_VISION_MODEL:-doubao-seed-2-1-pro-260628}
+      - DOUBAO_EMBEDDING_MODEL=${DOUBAO_EMBEDDING_MODEL:-doubao-embedding-vision-251215}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
