@@ -43,11 +43,22 @@ def load_config():
         except Exception as e:
             print(f"读取配置文件失败: {e}")
 
-    # 2. 【核心安全机制】尝试从环境变量加载 Key
-    # 这样在 Docker 或云部署时，可以直接通过环境变量注入 Key，而不需要创建 json 文件
-    env_key = os.environ.get("GEMINI_API_KEY")
-    if env_key:
-        config['api_key'] = env_key
+    # 2. 【核心安全机制】尝试从环境变量加载火山方舟/豆包配置
+    # 这样在 Docker 或云部署时，可以直接通过环境变量注入配置，而不需要创建 json 文件
+    env_mapping = {
+        "ARK_API_KEY": "ark_api_key",
+        "ARK_BASE_URL": "ark_base_url",
+        "DOUBAO_CHAT_MODEL": "doubao_chat_model",
+        "DOUBAO_VISION_MODEL": "doubao_vision_model",
+        "DOUBAO_EMBEDDING_MODEL": "doubao_embedding_model",
+    }
+
+    for env_name, config_key in env_mapping.items():
+        env_value = os.environ.get(env_name)
+        if env_value:
+            config[config_key] = env_value
+
+    config.setdefault("provider", "doubao")
 
     return config
 
