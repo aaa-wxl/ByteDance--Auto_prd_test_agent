@@ -3,7 +3,7 @@
 ![Status](https://img.shields.io/badge/Status-Beta-blue)
 ![Python](https://img.shields.io/badge/Python-3.10-green)
 ![Streamlit](https://img.shields.io/badge/Framework-Streamlit-red)
-![LLM](https://img.shields.io/badge/LLM-Google%20Gemini-orange)
+![LLM](https://img.shields.io/badge/LLM-Doubao%20%2F%20Volcengine%20Ark-orange)
 
 > **"从精准检索到智能共创，重塑测试用例生成体验。"**
 本项目来源于字节训练营，个人结题项目，希望对尝试测开方向小伙伴们有一定的学习与帮忙
@@ -45,7 +45,7 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
 
 *   **📥 输入**：多模态材料（PDF 文档、**UI 设计图**、补充文本）。
 *   **⚙️ 处理**：
-    1.  **视觉逻辑推导**：利用 Gemini Vision 识别 UI 元素（按钮/输入框）并推导交互逻辑。
+    1.  **视觉逻辑推导**：利用豆包视觉理解模型识别 UI 元素（按钮/输入框）并推导交互逻辑。
     2.  **双屏共创交互**：
         *   *左侧（思维链）*：展示 AI 分析思路，支持多轮对话微调（Fine-tune）。
         *   *右侧（实时交付）*：动态渲染结构化表格，所见即所得。
@@ -84,7 +84,7 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
 | :--- | :--- | :--- |
 | **Lang** | **Python 3.10** | AI 领域标准语言，生态最丰富。 |
 | **Frontend** | **Streamlit** | 专为数据科学设计，支持 `Session State` 状态管理与快速迭代。 |
-| **Backend** | **Google Generative AI SDK** | 原生支持 Gemini Pro/Flash，具备 1M+ Token 上下文与多模态能力。 |
+| **Backend** | **豆包 / 火山方舟 Ark API** | 国内可用性更友好，支持文本生成、视觉理解与向量模型组合。 |
 | **RAG DB** | **ChromaDB** | 轻量级本地向量数据库，无需服务器，保障**数据隐私**。 |
 | **Data** | **Pandas** | 强大的数据清洗与格式转换能力 (JSON <-> DataFrame)。 |
 
@@ -97,7 +97,8 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
 
 #### 📂 核心逻辑层 (`core/`)
 *   **`rag_engine.py` (知识引擎)**: 封装 ChromaDB 操作。实现了 `TextSplitter` 递归切片算法，以及多模态解析接口 `parse_file_content`（支持 UI 图转文字）。
-*   **`llm_client.py` (AI 网关)**: 封装 Gemini API，实现带历史记忆的对话接口 `get_gemini_chat_response`。
+*   **`llm_client.py` (AI 网关)**: 封装 Provider 对话接口，实现带历史记忆的模型调用。
+*   **`providers/` (模型适配层)**: 当前接入豆包 / 火山方舟，后续可扩展其他模型供应商。
 *   **`evaluator.py` (评估引擎)**: 独立的质检模块，负责调用 LLM 输出结构化的质量报告。
 
 #### 📂 前端交互层 (`ui/`)
@@ -127,7 +128,7 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
 
 ## 🛠️ 一、 环境部署与配置
 
-本项目提供 **Docker（推荐）** 和 **本地源码** 两种部署方式。由于项目依赖 Google Gemini API，请确保你的运行环境能够访问 Google 服务。
+本项目提供 **Docker（推荐）** 和 **本地源码** 两种部署方式。当前版本依赖豆包 / 火山方舟 Ark API，请先在火山方舟控制台准备 API Key、Base URL 以及文本/视觉/向量模型或 Endpoint。
 
 ### 🐳 方式一：使用 Docker 部署（推荐）
 
@@ -141,29 +142,33 @@ Auto_prd_test_expert 是一款基于 **“轻量化本地部署 + 企业级大�
     cd Auto_prd_test_expert
     ```
 
-#### 2. 配置 API Key
+#### 2. 配置火山方舟 / 豆包
 为了安全起见，API Key 不包含在代码库中。请按照以下步骤配置：
 1.  进入 `data/` 目录。
 2.  将 `user_config.example.json` 重命名为 `user_config.json`。
-3.  编辑该文件，填入你的 Gemini API Key：
+3.  编辑该文件，填入你的火山方舟配置：
     ```json
     {
-        "api_key": "YOUR_GEMINI_API_KEY_HERE"
+      "provider": "doubao",
+      "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
+      "ark_base_url": "YOUR_ARK_BASE_URL_HERE",
+      "doubao_chat_model": "YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE",
+      "doubao_vision_model": "YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE",
+      "doubao_embedding_model": "YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
     }
     ```
 
-#### 3. 配置网络代理（国内用户必读）
-如果你在中国大陆地区使用，必须配置代理才能连接 Gemini API。
-打开项目根目录下的 `docker-compose.yml`，找到 `environment` 部分，根据你的实际代理端口修改：
+#### 3. Docker 环境变量（可选）
+如果不想写入 `data/user_config.json`，也可以通过环境变量注入配置：
 
 ```yaml
     environment:
-      # host.docker.internal 代表宿主机 IP
-      # 请将 7897 修改为你本地代理软件（如 v2ray/clash）的端口号
-      - HTTP_PROXY=http://host.docker.internal:7897
-      - HTTPS_PROXY=http://host.docker.internal:7897
+      - ARK_API_KEY=${ARK_API_KEY:-}
+      - ARK_BASE_URL=${ARK_BASE_URL:-}
+      - DOUBAO_CHAT_MODEL=${DOUBAO_CHAT_MODEL:-}
+      - DOUBAO_VISION_MODEL=${DOUBAO_VISION_MODEL:-}
+      - DOUBAO_EMBEDDING_MODEL=${DOUBAO_EMBEDDING_MODEL:-}
 ```
-![alt text](image.png)
 #### 4. 一键启动
 在项目根目录下打开终端，运行：
 
@@ -188,8 +193,8 @@ docker-compose down
 
 #### 1. 创建虚拟环境
 ```bash
-conda create -n gemini_test python=3.10
-conda activate gemini_test
+conda create -n doubao_test python=3.10
+conda activate doubao_test
 ```
 
 #### 2. 安装依赖
@@ -197,12 +202,15 @@ conda activate gemini_test
 pip install -r requirements.txt
 ```
 
-#### 3. 配置代理 (可选)
-项目会自动读取系统环境变量。如果在代码中未检测到代理，默认会尝试使用 `http://127.0.0.1:7897`。你可以直接修改 `config/settings.py` 中的默认端口，或者在终端设置环境变量：
+#### 3. 配置火山方舟环境变量（可选）
+项目会自动读取系统环境变量。你也可以不创建 `data/user_config.json`，直接在终端设置：
 ```bash
 # Windows PowerShell
-$env:HTTP_PROXY="http://127.0.0.1:7890"
-$env:HTTPS_PROXY="http://127.0.0.1:7890"
+$env:ARK_API_KEY="YOUR_VOLCENGINE_ARK_API_KEY_HERE"
+$env:ARK_BASE_URL="YOUR_ARK_BASE_URL_HERE"
+$env:DOUBAO_CHAT_MODEL="YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE"
+$env:DOUBAO_VISION_MODEL="YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE"
+$env:DOUBAO_EMBEDDING_MODEL="YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
 ```
 
 #### 4. 启动应用

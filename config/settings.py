@@ -5,20 +5,14 @@ import json
 # --- 1. 智能代理配置 ---
 def setup_proxy():
     """
-    设置网络代理。
-    优先级：系统/Docker环境变量 > 代码硬编码默认值
+    检查网络代理。
+    豆包/火山方舟是国内服务，默认不再注入代理；如用户主动设置代理，则尊重系统/Docker环境变量。
     """
-    # 如果系统环境（包括 Docker Compose 传进来的）已经设置了代理，就不要覆盖它！
     if os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY"):
-        print(f"检测到系统代理设置，跳过本地配置。")
+        print("检测到系统代理设置，将使用现有代理。")
         return
 
-    # 只有在本地直接运行且没有环境变量时，才使用这个默认值
-    # 你可以保留这个方便自己本地调试，但提交到 GitHub 也没关系，因为别人运行时如果不配环境，只是连不上网，不会报错
-    default_proxy = 'http://127.0.0.1:7897'
-    os.environ['HTTP_PROXY'] = default_proxy
-    os.environ['HTTPS_PROXY'] = default_proxy
-    print(f"使用本地默认代理: {default_proxy}")
+    print("未检测到代理设置；豆包/火山方舟通常可直连，保持当前网络环境。")
 
 
 # --- 2. 配置文件路径 ---

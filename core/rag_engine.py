@@ -99,7 +99,7 @@ class RAGEngine:
             f.write(file_obj.read())
         return file_path
 
-    def parse_file_content(self, file_obj, file_type, model_name="models/gemini-1.5-flash"):
+    def parse_file_content(self, file_obj, file_type, model_name=None):
         """解析图片/PDF 内容为文本"""
         try:
             file_obj.seek(0)
@@ -114,7 +114,7 @@ class RAGEngine:
         except Exception as e:
             return f"[解析失败] {str(e)}"
 
-    def add_knowledge(self, file_obj, summary="", content_text=None, model_name="models/gemini-1.5-flash"):
+    def add_knowledge(self, file_obj, summary="", content_text=None, model_name=None):
         """支持 Chunking 切片存储"""
         saved_path = self._save_raw_file(file_obj, file_obj.name)
         

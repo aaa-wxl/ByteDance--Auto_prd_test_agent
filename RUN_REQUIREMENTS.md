@@ -1,11 +1,11 @@
 # Auto_prd_test_expert 运行前置条件检查
 
 检查日期：2026-08-04  
-本次操作范围：仅克隆仓库、静态阅读源码/配置、检查本机环境；未安装依赖、未构建镜像、未启动应用。
+本次操作范围：迁移到豆包 / 火山方舟后的运行条件说明；未在本文档更新过程中启动应用。
 
 ## 项目入口
 
-项目是一个 Python 3.10 + Streamlit + Gemini API + ChromaDB 的本地 Web 应用。
+项目是一个 Python 3.10 + Streamlit + 豆包 / 火山方舟 Ark API + ChromaDB 的本地 Web 应用。
 
 主要入口：
 
@@ -27,14 +27,14 @@ http://127.0.0.1:8501
 
 ## 必要运行条件
 
-### 1. Gemini API Key
+### 1. 火山方舟 / 豆包配置
 
-应用依赖 Google Gemini：
+应用依赖火山方舟 / 豆包 API：
 
-- 聊天/生成：`google.generativeai.GenerativeModel`
-- 模型列表：`genai.list_models()`
-- 向量嵌入：`models/text-embedding-004`
-- 多模态解析：图片/PDF 会调用 Gemini 解析
+- 文本生成：豆包文本模型或 Endpoint
+- 图片/UI 图解析：豆包视觉模型或 Endpoint
+- 向量嵌入：豆包向量/Embedding 模型或 Endpoint
+- PDF：默认本地抽取文字；扫描件 PDF 需要后续 OCR/视觉增强
 
 配置方式二选一：
 
@@ -42,40 +42,38 @@ http://127.0.0.1:8501
 
    ```json
    {
-     "api_key": "YOUR_GEMINI_API_KEY_HERE"
+     "provider": "doubao",
+     "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
+     "ark_base_url": "YOUR_ARK_BASE_URL_HERE",
+     "doubao_chat_model": "YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE",
+     "doubao_vision_model": "YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE",
+     "doubao_embedding_model": "YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
    }
    ```
 
 2. 或设置环境变量：
 
    ```powershell
-   $env:GEMINI_API_KEY="你的 Gemini API Key"
+   $env:ARK_API_KEY="YOUR_VOLCENGINE_ARK_API_KEY_HERE"
+   $env:ARK_BASE_URL="YOUR_ARK_BASE_URL_HERE"
+   $env:DOUBAO_CHAT_MODEL="YOUR_DOUBAO_CHAT_MODEL_OR_ENDPOINT_HERE"
+   $env:DOUBAO_VISION_MODEL="YOUR_DOUBAO_VISION_MODEL_OR_ENDPOINT_HERE"
+   $env:DOUBAO_EMBEDDING_MODEL="YOUR_DOUBAO_EMBEDDING_MODEL_OR_ENDPOINT_HERE"
    ```
 
 注意：`data/user_config.json` 已在 `.gitignore` 中忽略，不应提交。
 
-### 2. 能访问 Google Gemini API
+### 2. 网络访问
 
-README 与代码都提示国内网络通常需要代理。项目代理逻辑：
-
-- 如果已有 `HTTP_PROXY` / `HTTPS_PROXY`，直接使用系统代理；
-- 如果没有代理变量，本地源码运行时默认设置为 `http://127.0.0.1:7897`；
-- Docker Compose 默认使用：
-
-  ```yaml
-  HTTP_PROXY=http://host.docker.internal:7897
-  HTTPS_PROXY=http://host.docker.internal:7897
-  ```
-
-如果本地代理端口不是 `7897`，需要改为实际端口，例如 `7890`。
+豆包 / 火山方舟属于国内服务，默认不再注入本地代理。项目会尊重系统已有的 `HTTP_PROXY` / `HTTPS_PROXY`，但不会自动设置 `127.0.0.1:7897`。
 
 ### 3. Python 本地运行条件
 
 推荐按 README 使用 Conda 创建 Python 3.10 环境：
 
 ```bash
-conda create -n gemini_test python=3.10
-conda activate gemini_test
+conda create -n doubao_test python=3.10
+conda activate doubao_test
 pip install -r requirements.txt
 streamlit run ui/main.py
 ```
@@ -84,12 +82,14 @@ streamlit run ui/main.py
 
 ```text
 chromadb==1.3.5
-google-generativeai==0.8.5
+openai==2.11.0
 pandas==2.3.3
 pillow==12.0.0
 PyYAML==6.0.3
 streamlit==1.51.0
 watchdog==6.0.0
+pypdf==6.4.1
+pytest==9.0.2
 ```
 
 ### 4. Docker 运行条件
@@ -100,16 +100,9 @@ Docker 方式需要：
 - Docker daemon 可连接；
 - `docker compose` 可用；
 - 8501 端口未被占用；
-- 如需访问 Gemini，Docker 容器内也必须能通过代理或直连访问 Google API。
+- 火山方舟 API Key、Base URL 和模型/Endpoint 已配置。
 
-Dockerfile 使用：
-
-- `python:3.10.19-slim`
-- Debian 清华镜像源
-- 系统依赖：`build-essential`、`sqlite3`
-- `pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`
-
-Compose 会挂载：
+Docker Compose 会挂载：
 
 ```text
 ./data:/app/data
@@ -117,21 +110,15 @@ Compose 会挂载：
 
 因此向量库、上传文件和本地配置会持久化到仓库的 `data/` 目录。
 
-## 本机检查结果
+## 本机历史检查结果
 
-当前仓库克隆路径：
+当前仓库路径：
 
 ```text
 D:\bytedance\ByteDance--Auto_prd_test_agent
 ```
 
-Git 状态：
-
-- 当前分支：`main`
-- 远程：`git@github.com:aaa-wxl/ByteDance--Auto_prd_test_agent.git`
-- GitHub SSH 22 端口：可连接
-
-本机工具链：
+历史检查结果：
 
 | 项目 | 检查结果 |
 | --- | --- |
@@ -143,29 +130,26 @@ Git 状态：
 | Python 3.10 环境 | 未发现现成环境 |
 | Docker CLI | `Docker version 29.3.1` |
 | Docker Compose | `Docker Compose version v5.1.0` |
-| Docker daemon | 未连接，Docker Desktop/daemon 当前未启动 |
-| 8501 端口 | 可用 |
-| `GEMINI_API_KEY` | 未设置 |
-| `HTTP_PROXY` / `HTTPS_PROXY` | 未设置 |
-| `data/user_config.json` | 不存在 |
+| Docker daemon | 当时未连接，Docker Desktop/daemon 未启动 |
+| 8501 端口 | 当时可用 |
+| `data/user_config.json` | 当时不存在 |
 | `data/user_config.example.json` | 存在 |
-| Gemini API 443 端口直连 | 超时/不可达 |
 
 ## 当前缺口
 
 在真正运行前，本机还需要补齐：
 
-1. 准备 Gemini API Key，并通过 `data/user_config.json` 或 `GEMINI_API_KEY` 配置。
-2. 配置可访问 Gemini API 的代理；当前本机未设置代理变量，且 Gemini 443 直连超时。
-3. 如果走本地源码方式，需要新建 Python 3.10 Conda 环境；当前默认 Python 是 3.12，不建议直接用它跑。
-4. 如果走 Docker 方式，需要先启动 Docker Desktop/daemon。
-5. 根据实际代理端口同步修改 `docker-compose.yml` 或运行前设置环境变量。
+1. 准备火山方舟 API Key、Base URL、文本模型、视觉模型和向量模型/Endpoint。
+2. 如果走本地源码方式，建议新建 Python 3.10 Conda 环境；当前默认 Python 是 3.12，不建议直接用它跑生产依赖。
+3. 如果走 Docker 方式，需要先启动 Docker Desktop/daemon。
+4. 如果要使用图片/UI 图解析，需要确认所选豆包视觉模型支持图片理解。
+5. 如果上传扫描件 PDF，需要额外 OCR 或后续视觉增强；当前只默认抽取普通 PDF 文本。
 
 ## 未执行事项
 
-本次遵循“先不 run”的要求，没有执行：
+本文档更新过程中没有执行：
 
 - `pip install -r requirements.txt`
 - `docker compose up -d --build`
 - `streamlit run ui/main.py`
-- 任何 Gemini API 业务调用
+- 任何真实火山方舟 / 豆包 API 业务调用

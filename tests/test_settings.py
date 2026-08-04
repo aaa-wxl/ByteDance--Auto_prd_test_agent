@@ -62,3 +62,13 @@ def test_load_config_env_overrides_json(tmp_path, monkeypatch):
     assert config["doubao_chat_model"] == "env-chat"
     assert config["doubao_vision_model"] == "env-vision"
     assert config["doubao_embedding_model"] == "env-embedding"
+
+
+def test_setup_proxy_does_not_set_default_proxy(monkeypatch):
+    monkeypatch.delenv("HTTP_PROXY", raising=False)
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
+
+    settings.setup_proxy()
+
+    assert "HTTP_PROXY" not in settings.os.environ
+    assert "HTTPS_PROXY" not in settings.os.environ
