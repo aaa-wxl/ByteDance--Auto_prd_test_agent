@@ -24,6 +24,44 @@ def decode_text_bytes(data):
             continue
     return data.decode("utf-8", errors="replace")
 
+def normalize_test_cases_data(data):
+    """把模型返回的不同 JSON 形态统一成用例列表，供表格/导出/评估使用。"""
+    if not data:
+        return []
+
+    if isinstance(data, list):
+        return data
+
+    if not isinstance(data, dict):
+        return []
+
+    container_keys = [
+        "test_cases",
+        "cases",
+        "case_list",
+        "items",
+        "data",
+        "result",
+        "results",
+        "测试用例",
+        "用例列表",
+        "用例",
+    ]
+    for key in container_keys:
+        value = data.get(key)
+        if isinstance(value, list):
+            return value
+        if isinstance(value, dict):
+            nested_cases = normalize_test_cases_data(value)
+            if nested_cases:
+                return nested_cases
+
+    values = list(data.values())
+    if values and all(isinstance(value, dict) for value in values):
+        return values
+
+    return [data]
+
 def build_rag_context(provider, rag_engine, prd_text, use_kb=True, use_hist=True):
     """按用户勾选项检索 RAG，并在有候选内容时做一次轻量过滤。"""
     if not provider or not rag_engine or not (use_kb or use_hist):
@@ -199,8 +237,9 @@ def main():
                         st.session_state['messages'].append({"role": "assistant", "content": resp_text})
                         
                         json_data = extract_json_from_text(resp_text)
-                        if json_data:
-                            st.session_state['res_data'] = json_data
+                        normalized_cases = normalize_test_cases_data(json_data)
+                        if normalized_cases:
+                            st.session_state['res_data'] = normalized_cases
                             st.session_state['eval_report'] = None # 重新生成后清空旧的评估报告
                         
                         del st.session_state['current_prompt_content'] 
@@ -267,15 +306,16 @@ def main():
                             
                             explanation, new_json = split_text_and_json(resp_text)
                             st.markdown(explanation)
-                            if new_json:
+                            normalized_cases = normalize_test_cases_data(new_json)
+                            if normalized_cases:
                                 with st.expander("查看数据详情"):
                                     st.caption("数据已更新")
                             
                             st.session_state['llm_history'] = updated_history
                             st.session_state['messages'].append({"role": "assistant", "content": resp_text})
                             
-                            if new_json:
-                                st.session_state['res_data'] = new_json
+                            if normalized_cases:
+                                st.session_state['res_data'] = normalized_cases
                                 st.session_state['eval_report'] = None # 数据更新后清空评估
                                 st.rerun()
 
@@ -284,7 +324,9 @@ def main():
             st.subheader("📄 实时结果预览")
             
             if st.session_state['res_data']:
-                df = pd.DataFrame(st.session_state['res_data'])
+                case_data = normalize_test_cases_data(st.session_state['res_data'])
+                st.session_state['res_data'] = case_data
+                df = pd.DataFrame(case_data)
                 module_list = df['module'].unique() if 'module' in df.columns else []
                 st.caption(f"📊 当前共 **{len(df)}** 条用例 | 覆盖模块: {', '.join(module_list)}")
                 
