@@ -49,8 +49,9 @@ class FakeClient:
 
 
 class FakeHTTPResponse:
-    def __init__(self, payload):
+    def __init__(self, payload, status_code=200):
         self.payload = payload
+        self.status_code = status_code
 
     def raise_for_status(self):
         pass
@@ -60,17 +61,33 @@ class FakeHTTPResponse:
 
 
 class FakeHTTPClient:
-    def __init__(self):
+    def __init__(self, payload=None):
         self.calls = []
+        self.payload = payload or {"data": {"embedding": [0.1, 0.2]}}
 
     def post(self, url, **kwargs):
         self.calls.append({"url": url, **kwargs})
         call_number = len(self.calls)
+        if "/responses" in url:
+            return FakeHTTPResponse(self.payload)
         return FakeHTTPResponse({"data": {"embedding": [float(call_number), 0.2]}})
+
+
+def responses_payload(text="ok"):
+    return {
+        "output": [
+            {
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": text}],
+            }
+        ]
+    }
 
 
 def make_provider():
     fake_client = FakeClient()
+    fake_http_client = FakeHTTPClient(responses_payload())
     provider = DoubaoProvider(
         api_key="key",
         base_url="https://ark.example/v3",
@@ -78,12 +95,13 @@ def make_provider():
         vision_model="vision",
         embedding_model="embedding",
         client=fake_client,
+        http_client=fake_http_client,
     )
-    return provider, fake_client
+    return provider, fake_client, fake_http_client
 
 
 def test_chat_sends_system_instruction_and_user_text():
-    provider, fake_client = make_provider()
+    provider, _fake_client, fake_http_client = make_provider()
 
     text, history = provider.chat(
         history=[],
@@ -93,14 +111,23 @@ def test_chat_sends_system_instruction_and_user_text():
 
     assert text == "ok"
     assert history[-1]["role"] == "assistant"
-    call = fake_client.chat.completions.calls[0]
-    assert call["model"] == "chat"
-    assert call["messages"][0] == {"role": "system", "content": "你是测试专家"}
-    assert call["messages"][1] == {"role": "user", "content": "生成测试用例"}
+    call = fake_http_client.calls[0]
+    assert call["url"] == "https://ark.example/v3/responses"
+    assert call["json"]["model"] == "chat"
+    assert call["json"]["thinking"] == {"type": "disabled"}
+    assert call["json"]["max_output_tokens"] == 4096
+    assert call["json"]["input"][0] == {
+        "role": "system",
+        "content": [{"type": "input_text", "text": "你是测试专家"}],
+    }
+    assert call["json"]["input"][1] == {
+        "role": "user",
+        "content": [{"type": "input_text", "text": "生成测试用例"}],
+    }
 
 
 def test_embed_returns_provider_vectors():
-    provider, fake_client = make_provider()
+    provider, fake_client, _fake_http_client = make_provider()
 
     vectors = provider.embed(["hello"])
 
@@ -138,7 +165,7 @@ def test_embed_uses_multimodal_endpoint_for_vision_embedding_model():
 
 
 def test_chat_normalizes_list_prompt_to_text():
-    provider, fake_client = make_provider()
+    provider, _fake_client, fake_http_client = make_provider()
 
     provider.chat(
         history=[],
@@ -146,5 +173,29 @@ def test_chat_normalizes_list_prompt_to_text():
         system_instruction=None,
     )
 
-    call = fake_client.chat.completions.calls[0]
-    assert call["messages"][0] == {"role": "user", "content": "第一段\n\n第二段"}
+    call = fake_http_client.calls[0]
+    assert call["json"]["input"][0] == {
+        "role": "user",
+        "content": [{"type": "input_text", "text": "第一段\n\n第二段"}],
+    }
+
+
+def test_chat_sends_history_in_request_without_storing_expanded_prompt():
+    provider, _fake_client, fake_http_client = make_provider()
+
+    _text, history = provider.chat(
+        history=[
+            {"role": "user", "content": "旧问题"},
+            {"role": "assistant", "content": "旧回答"},
+        ],
+        user_input="新问题",
+        system_instruction=None,
+    )
+
+    call = fake_http_client.calls[0]
+    request_text = call["json"]["input"][0]["content"][0]["text"]
+    assert "【历史对话】" in request_text
+    assert "user: 旧问题" in request_text
+    assert "assistant: 旧回答" in request_text
+    assert "【本次用户输入】\n新问题" in request_text
+    assert history[-2] == {"role": "user", "content": "新问题"}

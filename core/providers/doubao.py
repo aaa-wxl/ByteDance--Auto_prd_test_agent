@@ -30,8 +30,13 @@ class DoubaoProvider:
         self.embedding_model = embedding_model
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
-        self.client = client or OpenAI(api_key=api_key, base_url=base_url)
-        self.http_client = http_client or httpx.Client(timeout=60)
+        self.client = client or OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=90,
+            max_retries=1,
+        )
+        self.http_client = http_client or httpx.Client(timeout=90)
 
     def _normalize_text_content(self, content):
         if isinstance(content, list):
@@ -39,29 +44,97 @@ class DoubaoProvider:
         return str(content)
 
     def chat(self, history, user_input, system_instruction=None):
-        messages = []
-        if system_instruction:
-            messages.append({"role": "system", "content": system_instruction})
-
-        for item in history or []:
-            role = item.get("role")
-            content = item.get("content")
-            if role in {"user", "assistant"} and content:
-                messages.append({"role": role, "content": self._normalize_text_content(content)})
-
         normalized_user_input = self._normalize_text_content(user_input)
-        messages.append({"role": "user", "content": normalized_user_input})
+        request_user_input = normalized_user_input
 
-        response = self.client.chat.completions.create(
-            model=self.chat_model,
-            messages=messages,
-            temperature=0.2,
-        )
-        text = response.choices[0].message.content or ""
+        if history:
+            history_text = self._normalize_history(history)
+            if history_text:
+                request_user_input = (
+                    f"【历史对话】\n{history_text}\n\n"
+                    f"【本次用户输入】\n{normalized_user_input}"
+                )
+
+        response_input = []
+        if system_instruction:
+            response_input.append(self._responses_message("system", system_instruction))
+        response_input.append(self._responses_message("user", request_user_input))
+
+        payload = {
+            "model": self.chat_model,
+            "input": response_input,
+            "temperature": 0.2,
+            "max_output_tokens": 4096,
+            "thinking": {"type": "disabled"},
+        }
+
+        response_data = self._post_responses(payload)
+        text = self._extract_responses_text(response_data)
+
         new_history = list(history or [])
         new_history.append({"role": "user", "content": normalized_user_input})
         new_history.append({"role": "assistant", "content": text})
         return text, new_history
+
+    def _normalize_history(self, history):
+        parts = []
+        for item in history or []:
+            role = item.get("role")
+            content = item.get("content")
+            if role in {"user", "assistant"} and content:
+                parts.append(f"{role}: {self._normalize_text_content(content)}")
+        return "\n\n".join(parts)
+
+    def _responses_message(self, role, text):
+        return {
+            "role": role,
+            "content": [{"type": "input_text", "text": str(text)}],
+        }
+
+    def _post_responses(self, payload):
+        response = self.http_client.post(
+            f"{self.base_url}/responses",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+
+        if response.status_code == 400 and "thinking" in payload:
+            fallback_payload = dict(payload)
+            fallback_payload.pop("thinking", None)
+            response = self.http_client.post(
+                f"{self.base_url}/responses",
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=fallback_payload,
+            )
+
+        response.raise_for_status()
+        return response.json()
+
+    def _extract_responses_text(self, response_data):
+        if response_data.get("output_text"):
+            return response_data["output_text"] or ""
+
+        texts = []
+        for item in response_data.get("output", []) or []:
+            for content in item.get("content", []) or []:
+                if content.get("type") in {"output_text", "text"} and content.get("text"):
+                    texts.append(content["text"])
+
+        if texts:
+            return "\n".join(texts)
+
+        choices = response_data.get("choices", []) or []
+        if choices:
+            message = choices[0].get("message", {})
+            return message.get("content") or ""
+
+        return ""
 
     def summarize(self, content, prompt):
         text, _ = self.chat([], f"{prompt}\n\n{str(content)[:8000]}")

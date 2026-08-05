@@ -16,7 +16,7 @@ def get_available_models(config):
 def extract_json_from_text(text):
     """从 AI 的对话回复中提取 JSON 代码块"""
     try:
-        return json.loads(text)
+        return json.loads(text.strip())
     except json.JSONDecodeError:
         pass
 
@@ -29,6 +29,17 @@ def extract_json_from_text(text):
             return json.loads(longest_match.strip())
         except json.JSONDecodeError:
             pass
+
+    decoder = json.JSONDecoder()
+    for index, char in enumerate(text):
+        if char not in "[{":
+            continue
+        try:
+            data, _ = decoder.raw_decode(text, index)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, (list, dict)):
+            return data
 
     return None
 

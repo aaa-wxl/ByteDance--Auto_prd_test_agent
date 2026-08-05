@@ -13,8 +13,12 @@ venv/
 
 # 4. 【核心】忽略数据文件，防止 Key 和公司文档泄露
 data/vector_db/
+data/vector_db_doubao_vision/
 data/raw_files/
 data/user_config.json
 
-# 5. 保留 data 目录结构
+# 5. 本地运行/自动化测试产物
+.codex-run/
+
+# 6. 保留 data 目录结构
 !data/.gitkeep

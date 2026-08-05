@@ -15,6 +15,39 @@ from core.providers import create_provider
 from core.rag_engine import RAGEngine
 from core.evaluator import Evaluator # 新增引用
 
+def decode_text_bytes(data):
+    """尽量兼容常见中文 txt 编码，避免非 UTF-8 文件上传时报 UnicodeDecodeError。"""
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "gbk", "big5"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+def build_rag_context(provider, rag_engine, prd_text, use_kb=True, use_hist=True):
+    """按用户勾选项检索 RAG，并在有候选内容时做一次轻量过滤。"""
+    if not provider or not rag_engine or not (use_kb or use_hist):
+        return "", []
+
+    raw_rag_info, sources = rag_engine.search_context(
+        prd_text,
+        use_history=use_hist,
+        use_knowledge=use_kb
+    )
+
+    if not raw_rag_info:
+        return "", sources
+
+    filter_prompt = PromptManager.get_rag_filter_prompt(prd_text, raw_rag_info)
+    filtered_text, _ = get_chat_response(provider, [], filter_prompt)
+
+    if not filtered_text or filtered_text.startswith("模型调用出错"):
+        return raw_rag_info, sources
+
+    if "无相关参考资料" in filtered_text:
+        return "", sources
+    return filtered_text, sources
+
 def split_text_and_json(text):
     """分离 AI 回复中的【分析说明】和【JSON数据】"""
     json_data = extract_json_from_text(text)
@@ -89,13 +122,13 @@ def main():
                 uploaded_files = st.file_uploader("拖拽文件至此", accept_multiple_files=True, key="chat_uploader")
                 
                 c1, c2 = st.columns(2)
-                use_kb = c1.checkbox("📚 参考技术规范", value=True)
-                use_hist = c2.checkbox("🕰️ 参考历史案例", value=True)
+                use_kb = c1.checkbox("📚 参考技术规范", value=True, key="use_kb")
+                use_hist = c2.checkbox("🕰️ 参考历史案例", value=True, key="use_hist")
 
                 if uploaded_files and rag_engine and provider:
                     current_file_names = [f.name for f in uploaded_files]
                     if current_file_names != st.session_state['processed_files']:
-                        with st.spinner("正在预处理文档并检索知识库..."):
+                        with st.spinner("正在读取需求文档..."):
                             preview_txt = ""
                             prompt_content = []
                             for file in uploaded_files:
@@ -109,46 +142,22 @@ def main():
                                     prompt_content.append(f"文档 {file.name}:\n{parsed_text}")
                                     preview_txt += parsed_text[:500]
                                 else:
-                                    txt = file.read().decode("utf-8")
+                                    txt = decode_text_bytes(file.read())
                                     prompt_content.append(f"文档 {file.name}:\n{txt}")
                                     preview_txt += txt[:500]
-                            # 1. 粗筛：检索 RAG (这里稍微放大一点召回范围，比如 n_results=3 或 5，rag_engine里改不改都行，暂保持3)
-                            raw_rag_info, sources = rag_engine.search_context(preview_txt, use_history=use_hist, use_knowledge=use_kb)
-
-                            # --- 新增：LLM 细筛 (Filtering) ---
-                            final_rag_context = ""
-                            if raw_rag_info:
-                                with st.spinner("正在进行知识提纯 (去除无关噪音)..."):
-                                    # 构造过滤指令
-                                    filter_prompt = PromptManager.get_rag_filter_prompt(preview_txt, raw_rag_info)
-                                    
-                                    # 调用 LLM 进行一次无历史的知识过滤
-                                    filtered_text, _ = get_chat_response(
-                                        provider,
-                                        [],
-                                        filter_prompt
-                                    )
-                                    
-                                    # 判断清洗结果
-                                    if "无相关参考资料" in filtered_text:
-                                        final_rag_context = ""
-                                    else:
-                                        final_rag_context = filtered_text
 
                             # 2. 更新 Session
-                            st.session_state['rag_context'] = final_rag_context
+                            st.session_state['rag_context'] = ""
                             st.session_state['prd_context'] = preview_txt 
                             st.session_state['current_prompt_content'] = prompt_content
 
-                            if sources and final_rag_context:
-                                source_list = "\n".join(sources)
-                                # 展示时，展示清洗后的纯净内容
-                                st.session_state['rag_sources_list'] = f"\n{source_list}\n"
+                            if use_kb or use_hist:
+                                st.session_state['rag_sources_list'] = "点击「开始生成」后会按勾选项检索知识库。"
                             else:
-                                st.session_state['rag_sources_list'] = "经 AI 分析，知识库中暂无与当前 PRD 强相关的技术规范。"
+                                st.session_state['rag_sources_list'] = "本次未启用知识库参考。"
                                 
                             st.session_state['processed_files'] = current_file_names
-                            st.toast("✅ 知识库检索完成！")
+                            st.toast("✅ 文档读取完成！")
 
             # 2. 按钮逻辑
             btn_label = "🚀 开始生成" if not st.session_state['messages'] else "📤 发送补充文件并分析"
@@ -157,6 +166,22 @@ def main():
                 
                 if 'current_prompt_content' in st.session_state:
                     with st.spinner(f"正在使用 {config.get('doubao_chat_model', '豆包模型')} 分析..."):
+                        final_rag_context, sources = build_rag_context(
+                            provider,
+                            rag_engine,
+                            st.session_state['prd_context'],
+                            use_kb=st.session_state.get("use_kb", True),
+                            use_hist=st.session_state.get("use_hist", True)
+                        )
+                        st.session_state['rag_context'] = final_rag_context
+                        if sources and final_rag_context:
+                            source_list = "\n".join(sources)
+                            st.session_state['rag_sources_list'] = f"\n{source_list}\n"
+                        elif st.session_state.get("use_kb", True) or st.session_state.get("use_hist", True):
+                            st.session_state['rag_sources_list'] = "经 AI 分析，知识库中暂无与当前 PRD 强相关的技术规范。"
+                        else:
+                            st.session_state['rag_sources_list'] = "本次未启用知识库参考。"
+
                         initial_prompt = PromptManager.get_initial_prompt(
                             st.session_state['prd_context'], 
                             st.session_state['rag_context']
