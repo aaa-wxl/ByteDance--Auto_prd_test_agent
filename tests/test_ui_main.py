@@ -1,4 +1,11 @@
-from ui.main import build_rag_context, decode_text_bytes, normalize_test_cases_data
+import json
+
+from ui.main import (
+    build_rag_context,
+    decode_text_bytes,
+    format_message_json_for_display,
+    normalize_test_cases_data,
+)
 
 
 class FailingRagEngine:
@@ -78,3 +85,40 @@ def test_normalize_test_cases_data_converts_mapping_of_cases_to_list():
     }
 
     assert normalize_test_cases_data(data) == list(data.values())
+
+
+def test_normalize_test_cases_data_ignores_non_case_scalar_dict():
+    assert normalize_test_cases_data({"score": 92, "summary": "质量良好"}) == []
+
+
+def test_format_message_json_for_display_shows_complete_pretty_json():
+    text = """
+分析说明：
+
+{
+  "id": "TC_001",
+  "module": "账号登录",
+  "step": "输入正确账号密码并登录"
+},
+{
+  "id": "TC_002",
+  "module": "账号登录",
+  "step": "输入错误密码并登录"
+}
+"""
+
+    display_text = format_message_json_for_display(text)
+
+    assert json.loads(display_text) == [
+        {
+            "id": "TC_001",
+            "module": "账号登录",
+            "step": "输入正确账号密码并登录",
+        },
+        {
+            "id": "TC_002",
+            "module": "账号登录",
+            "step": "输入错误密码并登录",
+        },
+    ]
+    assert display_text.startswith("[\n")

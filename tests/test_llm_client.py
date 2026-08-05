@@ -90,3 +90,36 @@ def test_extract_json_from_text_handles_explanation_before_bare_object():
     data = extract_json_from_text(text)
 
     assert data == {"score": 92, "summary": "质量良好"}
+
+
+def test_extract_json_from_text_collects_loose_case_objects():
+    text = """
+### 分析思路
+下面是测试用例：
+
+{
+  "id": "TC_001",
+  "module": "账号登录",
+  "step": "输入正确账号密码并登录"
+},
+{
+  "id": "TC_002",
+  "module": "账号登录",
+  "step": "输入错误密码并登录"
+}
+"""
+
+    data = extract_json_from_text(text)
+
+    assert data == [
+        {
+            "id": "TC_001",
+            "module": "账号登录",
+            "step": "输入正确账号密码并登录",
+        },
+        {
+            "id": "TC_002",
+            "module": "账号登录",
+            "step": "输入错误密码并登录",
+        },
+    ]

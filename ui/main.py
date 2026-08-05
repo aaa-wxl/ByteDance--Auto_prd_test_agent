@@ -60,7 +60,36 @@ def normalize_test_cases_data(data):
     if values and all(isinstance(value, dict) for value in values):
         return values
 
-    return [data]
+    if is_test_case_dict(data):
+        return [data]
+
+    return []
+
+def is_test_case_dict(data):
+    if not isinstance(data, dict):
+        return False
+
+    keys = {str(key).lower() for key in data.keys()}
+    case_keys = {
+        "id",
+        "module",
+        "precondition",
+        "step",
+        "expected",
+        "priority",
+        "design_strategy",
+    }
+    return bool(keys & case_keys)
+
+def format_message_json_for_display(text):
+    """聊天区展示完整、合法的 JSON，而不是截断后的模型原文片段。"""
+    json_data = extract_json_from_text(text)
+    if not json_data:
+        return None
+
+    normalized_cases = normalize_test_cases_data(json_data)
+    display_data = normalized_cases if normalized_cases else json_data
+    return json.dumps(display_data, indent=2, ensure_ascii=False)
 
 def build_rag_context(provider, rag_engine, prd_text, use_kb=True, use_hist=True):
     """按用户勾选项检索 RAG，并在有候选内容时做一次轻量过滤。"""
@@ -278,9 +307,10 @@ def main():
                         else:
                             explanation, _ = split_text_and_json(msg["content"])
                             st.markdown(explanation)
-                            if "```json" in msg["content"] or "[" in msg["content"]:
+                            display_json = format_message_json_for_display(msg["content"])
+                            if display_json:
                                 with st.expander("🔍 查看 JSON 数据", expanded=False):
-                                    st.code(msg["content"][-1000:] if len(msg["content"]) > 1000 else msg["content"], language="json")
+                                    st.code(display_json, language="json")
 
             # 4. 底部对话输入
             if prompt := st.chat_input("输入指令 (如: '增加几个异常场景')"):
