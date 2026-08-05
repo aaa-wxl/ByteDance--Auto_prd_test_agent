@@ -1,3 +1,5 @@
+import httpx
+
 from core.providers.doubao import DoubaoProvider
 
 
@@ -54,6 +56,10 @@ class FakeHTTPResponse:
         self.status_code = status_code
 
     def raise_for_status(self):
+        if self.status_code >= 400:
+            request = httpx.Request("POST", "https://ark.example")
+            response = httpx.Response(self.status_code, request=request)
+            raise httpx.HTTPStatusError("fake http error", request=request, response=response)
         pass
 
     def json(self):
@@ -61,13 +67,18 @@ class FakeHTTPResponse:
 
 
 class FakeHTTPClient:
-    def __init__(self, payload=None):
+    def __init__(self, payload=None, response_queue=None):
         self.calls = []
         self.payload = payload or {"data": {"embedding": [0.1, 0.2]}}
+        self.response_queue = list(response_queue or [])
 
     def post(self, url, **kwargs):
         self.calls.append({"url": url, **kwargs})
+        if self.response_queue:
+            return self.response_queue.pop(0)
         call_number = len(self.calls)
+        if "/chat/completions" in url:
+            return FakeHTTPResponse(self.payload)
         if "/responses" in url:
             return FakeHTTPResponse(self.payload)
         return FakeHTTPResponse({"data": {"embedding": [float(call_number), 0.2]}})
@@ -83,6 +94,10 @@ def responses_payload(text="ok"):
             }
         ]
     }
+
+
+def chat_completions_payload(text="ok"):
+    return {"choices": [{"message": {"content": text}}]}
 
 
 def make_provider():
@@ -199,3 +214,59 @@ def test_chat_sends_history_in_request_without_storing_expanded_prompt():
     assert "assistant: 旧回答" in request_text
     assert "【本次用户输入】\n新问题" in request_text
     assert history[-2] == {"role": "user", "content": "新问题"}
+
+
+def test_turbo_chat_uses_chat_completions_with_thinking_disabled():
+    fake_client = FakeClient()
+    fake_http_client = FakeHTTPClient(chat_completions_payload("turbo-ok"))
+    provider = DoubaoProvider(
+        api_key="key",
+        base_url="https://ark.example/v3",
+        chat_model="doubao-seed-2-1-turbo-260628",
+        vision_model="vision",
+        embedding_model="embedding",
+        client=fake_client,
+        http_client=fake_http_client,
+    )
+
+    text, _history = provider.chat(
+        history=[],
+        user_input="生成测试用例",
+        system_instruction="你是测试专家",
+    )
+
+    assert text == "turbo-ok"
+    call = fake_http_client.calls[0]
+    assert call["url"] == "https://ark.example/v3/chat/completions"
+    assert call["json"]["model"] == "doubao-seed-2-1-turbo-260628"
+    assert call["json"]["thinking"] == {"type": "disabled"}
+    assert call["json"]["max_tokens"] == 2048
+    assert call["json"]["messages"] == [
+        {"role": "system", "content": "你是测试专家"},
+        {"role": "user", "content": "生成测试用例"},
+    ]
+
+
+def test_turbo_chat_falls_back_to_responses_when_chat_completions_fails():
+    fake_client = FakeClient()
+    fake_http_client = FakeHTTPClient(
+        response_queue=[
+            FakeHTTPResponse({"error": {"code": "ModelNotOpen"}}, status_code=404),
+            FakeHTTPResponse(responses_payload("fallback-ok")),
+        ]
+    )
+    provider = DoubaoProvider(
+        api_key="key",
+        base_url="https://ark.example/v3",
+        chat_model="doubao-seed-2-1-turbo-260628",
+        vision_model="vision",
+        embedding_model="embedding",
+        client=fake_client,
+        http_client=fake_http_client,
+    )
+
+    text, _history = provider.chat(history=[], user_input="hello")
+
+    assert text == "fallback-ok"
+    assert fake_http_client.calls[0]["url"] == "https://ark.example/v3/chat/completions"
+    assert fake_http_client.calls[1]["url"] == "https://ark.example/v3/responses"

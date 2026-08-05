@@ -32,6 +32,31 @@ def test_load_config_reads_doubao_json(tmp_path, monkeypatch):
     assert config["doubao_embedding_model"] == "embedding-model"
 
 
+def test_load_config_reads_utf8_sig_json(tmp_path, monkeypatch):
+    config_file = tmp_path / "user_config.json"
+    config_file.write_text(
+        json.dumps(
+            {
+                "provider": "doubao",
+                "ark_api_key": "json-key",
+                "ark_base_url": "https://ark.example/v3",
+                "doubao_chat_model": "chat-model",
+                "doubao_vision_model": "vision-model",
+                "doubao_embedding_model": "embedding-model",
+            }
+        ),
+        encoding="utf-8-sig",
+    )
+
+    monkeypatch.setattr(settings, "CONFIG_FILE", str(config_file))
+    monkeypatch.delenv("ARK_API_KEY", raising=False)
+
+    config = settings.load_config()
+
+    assert config["ark_api_key"] == "json-key"
+    assert config["doubao_chat_model"] == "chat-model"
+
+
 def test_load_config_env_overrides_json(tmp_path, monkeypatch):
     config_file = tmp_path / "user_config.json"
     config_file.write_text(

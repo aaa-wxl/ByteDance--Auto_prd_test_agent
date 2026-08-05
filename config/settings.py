@@ -32,7 +32,7 @@ def load_config():
     # 1. 尝试从本地 JSON 加载
     if os.path.exists(CONFIG_FILE):
         try:
-            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+            with open(CONFIG_FILE, 'r', encoding='utf-8-sig') as f:
                 config = json.load(f)
         except Exception as e:
             print(f"读取配置文件失败: {e}")

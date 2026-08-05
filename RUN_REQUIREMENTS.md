@@ -45,7 +45,7 @@ http://127.0.0.1:8501
      "provider": "doubao",
      "ark_api_key": "YOUR_VOLCENGINE_ARK_API_KEY_HERE",
      "ark_base_url": "https://ark.cn-beijing.volces.com/api/v3",
-     "doubao_chat_model": "doubao-seed-2-1-pro-260628",
+     "doubao_chat_model": "doubao-seed-2-1-turbo-260628",
      "doubao_vision_model": "doubao-seed-2-1-pro-260628",
      "doubao_embedding_model": "doubao-embedding-vision-251215"
    }
@@ -56,7 +56,7 @@ http://127.0.0.1:8501
    ```powershell
    $env:ARK_API_KEY="YOUR_VOLCENGINE_ARK_API_KEY_HERE"
    $env:ARK_BASE_URL="https://ark.cn-beijing.volces.com/api/v3"
-   $env:DOUBAO_CHAT_MODEL="doubao-seed-2-1-pro-260628"
+   $env:DOUBAO_CHAT_MODEL="doubao-seed-2-1-turbo-260628"
    $env:DOUBAO_VISION_MODEL="doubao-seed-2-1-pro-260628"
    $env:DOUBAO_EMBEDDING_MODEL="doubao-embedding-vision-251215"
    ```
